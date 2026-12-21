@@ -30,11 +30,8 @@ jobs:
         strategy:
             fail-fast: false
             matrix:
-                php: ['8.3', '8.4', '8.5']
-                dependencies: [highest]
-                include:
-                    - php: '8.3'
-                      dependencies: lowest
+                php: ['8.3', '8.4', '8.5', '8.6']
+                dependencies: [highest, lowest]
         steps:
             - uses: actions/checkout@v4
             - name: Setup PHP
@@ -56,7 +53,11 @@ jobs:
               run: composer check-platform-reqs
             - name: Report resolved framework
               run: composer show laravel/framework
+            - name: Report resolved Guzzle
+              run: composer show guzzlehttp/guzzle
             - name: Run tests
               run: composer test
-            - name: Audit dependencies
-              run: composer audit
+            - name: Audit production dependencies
+              run: composer audit --locked --no-dev
+            - name: Audit all dependencies
+              run: composer audit --locked
