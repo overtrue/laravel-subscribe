@@ -61,3 +61,44 @@ jobs:
               run: composer audit --locked --no-dev
             - name: Audit all dependencies
               run: composer audit --locked
+
+    consumer:
+        name: Consumer PHP ${{ matrix.php }} / Laravel ${{ matrix.laravel }}
+        runs-on: ubuntu-latest
+        strategy:
+            fail-fast: false
+            matrix:
+                php: ['8.3', '8.6']
+                laravel: ['13.46.0', '13.49.0']
+        steps:
+            - uses: actions/checkout@v4
+            - name: Setup PHP
+              uses: shivammathur/setup-php@v2
+              with:
+                  php-version: ${{ matrix.php }}
+                  extensions: mbstring, dom, xml, xmlwriter, pdo_sqlite
+                  coverage: none
+                  tools: composer:v2
+            - name: Install as a consumer at the fixed dependency versions
+              working-directory: ${{ runner.temp }}
+              env:
+                  LARAVEL_VERSION: ${{ matrix.laravel }}
+              run: |
+                  mkdir -p subscribe-consumer
+                  cd subscribe-consumer
+                  php -r 'echo json_encode(["name" => "test/subscribe-consumer", "repositories" => [["type" => "path", "url" => getenv("GITHUB_WORKSPACE"), "options" => ["versions" => ["overtrue/laravel-subscribe" => "5.0.3"], "symlink" => false]]], "require" => ["overtrue/laravel-subscribe" => "5.0.3", "laravel/framework" => getenv("LARAVEL_VERSION"), "egulias/email-validator" => "4.0.7", "league/commonmark" => "2.12.0"]], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES);' > composer.json
+                  composer update --no-dev --prefer-dist --no-interaction --no-progress
+                  composer check-platform-reqs --no-dev
+                  composer audit --locked --no-dev
+                  composer show overtrue/laravel-subscribe
+                  composer show egulias/email-validator
+                  composer show league/commonmark
+            - name: Verify package-level conflict boundaries without installing affected releases
+              working-directory: ${{ runner.temp }}/subscribe-consumer
+              run: |
+                  composer prohibits egulias/email-validator 4.0.5 --locked --no-ansi > email-conflict.txt 2>&1 || test "$?" -eq 1
+                  cat email-conflict.txt
+                  grep -E 'overtrue/laravel-subscribe.*conflicts.*egulias/email-validator' email-conflict.txt
+                  composer prohibits league/commonmark 2.11.5 --locked --no-ansi > commonmark-conflict.txt 2>&1 || test "$?" -eq 1
+                  cat commonmark-conflict.txt
+                  grep -E 'overtrue/laravel-subscribe.*conflicts.*league/commonmark' commonmark-conflict.txt
